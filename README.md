@@ -14,6 +14,7 @@ A Python application that fetches RSS feeds at configurable intervals, stores it
 - **Configurable scheduling** — Fetch interval is configurable via environment variable
 - **Docker support** — Ready to deploy with Docker and docker-compose
 - **Graceful shutdown** — Handles SIGINT and SIGTERM for clean exit
+- **Shared connection pool** — Single database engine shared across scheduler and MCP server to avoid connection exhaustion
 
 ## Tech Stack
 
@@ -39,6 +40,7 @@ rss-feed-fetcher/
 │   └── rss_fetcher/
 │       ├── __init__.py
 │       ├── config.py          # Settings via pydantic-settings
+│       ├── db.py              # Shared async engine + session factory
 │       ├── models.py          # SQLAlchemy models (Feed, FeedItem)
 │       ├── fetcher.py         # HTTP fetching + feed parsing
 │       ├── processor.py       # Deduplication + persistence
