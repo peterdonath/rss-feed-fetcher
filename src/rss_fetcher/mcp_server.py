@@ -15,25 +15,18 @@ from mcp.types import (
 )
 from pydantic import BaseModel
 from sqlalchemy import and_, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from rss_fetcher.db import get_session_factory, init_engine
 from rss_fetcher.models import Feed, FeedItem
 
 logger = logging.getLogger(__name__)
 
 app = Server("rss-feed-fetcher")
 
-# Global session factory — initialized in main
-_session_factory: async_sessionmaker[AsyncSession] | None = None
-
 
 def init_session_factory(database_url: str) -> None:
-    """Set the session factory for the MCP server."""
-    from sqlalchemy.ext.asyncio import create_async_engine
-
-    engine = create_async_engine(database_url, pool_size=5, max_overflow=10)
-    global _session_factory
-    _session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    """Initialize the shared database engine (called once at startup)."""
+    init_engine(database_url)
 
 
 class AddFeedRequest(BaseModel):
@@ -128,11 +121,6 @@ async def list_tools() -> ListToolsResult:
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> CallToolResult:
     """Handle MCP tool calls."""
-    if _session_factory is None:
-        return CallToolResult(
-            content=[TextContent(type="text", text="Error: database not initialized")]
-        )
-
     match name:
         case "list_feeds":
             return await _handle_list_feeds()
@@ -151,7 +139,7 @@ async def call_tool(name: str, arguments: dict) -> CallToolResult:
 
 async def _handle_list_feeds() -> CallToolResult:
     """Handle list_feeds tool call."""
-    async with _session_factory() as session:
+    async with get_session_factory() as session:
         result = await session.execute(select(Feed))
         feeds = result.scalars().all()
 
@@ -170,7 +158,7 @@ async def _handle_list_feeds() -> CallToolResult:
 
 async def _handle_add_feed(request: AddFeedRequest) -> CallToolResult:
     """Handle add_feed tool call."""
-    async with _session_factory() as session:
+    async with get_session_factory() as session:
         feed = Feed(url=request.url)
         session.add(feed)
         await session.commit()
@@ -180,7 +168,7 @@ async def _handle_add_feed(request: AddFeedRequest) -> CallToolResult:
 
 async def _handle_remove_feed(request: RemoveFeedRequest) -> CallToolResult:
     """Handle remove_feed tool call."""
-    async with _session_factory() as session:
+    async with get_session_factory() as session:
         result = await session.execute(select(Feed).where(Feed.url == request.url))
         feed = result.scalar_one_or_none()
 
@@ -211,7 +199,7 @@ async def _handle_fetch_items(request: FetchItemsRequest) -> CallToolResult:
         end = datetime.fromisoformat(request.end_date)
         conditions.append(FeedItem.published_at <= end)
 
-    async with _session_factory() as session:
+    async with get_session_factory() as session:
         result = await session.execute(
             select(FeedItem)
             .join(Feed)
