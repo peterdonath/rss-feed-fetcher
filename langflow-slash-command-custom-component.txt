@@ -1,0 +1,60 @@
+# from lfx.field_typing import Data
+from lfx.custom.custom_component.component import Component
+from lfx.io import MessageTextInput, Output
+from lfx.schema.data import Data
+from lfx.schema.message import Message
+
+
+class CustomComponent(Component):
+    display_name = "Slash command processor"
+    description = "Takes the slash command from the input and transforms it into a standard prompt."
+    documentation: str = "https://docs.langflow.org/components-custom-components"
+    icon = "code"
+    name = "SlashCommandProcessor"
+
+    inputs = [
+        MessageTextInput(
+            name="input_value",
+            display_name="Chat Input",
+            info="Enter your message or slash command (e.g., /ainews 12)",
+            value="Hello, World!",
+        ),
+    ]
+
+    outputs = [
+        Output(display_name="Output", name="output", method="build_output"),
+    ]
+
+    def build_output(self) -> Message:
+        input_text: str = self.input_value
+
+        print(f"DEBUG: Received input: '{input_text}'")  # This will show in the console
+        print(f"DEBUG: Input starts with '/': {input_text.startswith('/')}")
+
+        if input_text.startswith("/"):
+            parts = input_text.strip().split()
+
+            if parts[0] == "/ainews" and len(parts) > 1:
+                try:
+                    hours = int(parts[1])
+                    message = Message(
+                        text=f"Fetch the articles from my rss feeds from the last {hours} hours. Show me only the AI related articles with their links."
+                    )
+                    self.status = f"Processed /ainews command for {hours} hours"
+                    return message
+                except ValueError:
+                    message = Message(
+                        text="Invalid number of hours. Please use: /ainews <number>"
+                    )
+                    self.status = "Error: Invalid number"
+                    return message
+            else:
+                message = Message(
+                    text=f"Unknown command: {parts[0]}. Use /ainews <hours>"
+                )
+                self.status = f"Unknown command: {parts[0]}"
+                return message
+        else:
+            message = Message(text=input_text)
+            self.status = "No slash command detected"
+            return message
