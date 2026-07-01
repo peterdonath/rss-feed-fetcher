@@ -17,26 +17,20 @@ The RSS Feed Fetcher application is a well-structured Python application that fe
 
 ### 1. Database Connection Pool Exhaustion Risk
 
-**Severity:** Critical  
+**Severity:** Critical
 **Location:** `scheduler.py`, `mcp_server.py`
 
-**Issue:** Two separate async engines are created — one in the scheduler (`_create_session_factory`) and one in the MCP server (`init_session_factory`). Each has a pool_size of 5 and max_overflow of 10, totaling up to 30 concurrent connections. Under load, this could easily exhaust database connections.
+**Status:** ✅ **FIXED** — 2026-07-01
 
-**Impact:** Application crashes, database connection errors, potential database server issues
+**Issue:** Two separate async engines were created — one in the scheduler (`_create_session_factory`) and one in the MCP server (`init_session_factory`). Each had a pool_size of 5 and max_overflow of 10, totaling up to 30 concurrent connections. Under load, this could easily exhaust database connections.
 
-**Recommendation:**
-- Use a single shared engine/session factory across the application
-- Implement connection pool monitoring
-- Consider connection pooling with PgBouncer for production
+**Resolution:** Created a shared database module (`src/rss_fetcher/db.py`) that provides a single cached engine and session factory via `init_engine()` / `get_session_factory()`. Both the scheduler and MCP server now use this shared factory, reducing the total connection pool to a single pool of 5 (+10 overflow). The engine is also properly disposed on graceful shutdown via `dispose_engine()`.
 
-```python
-# Current problematic pattern:
-# scheduler.py creates its own engine
-engine = create_async_engine(database_url, pool_size=5, max_overflow=10)
-
-# mcp_server.py creates another engine
-engine = create_async_engine(database_url, pool_size=5, max_overflow=10)
-```
+**Files changed:**
+- `src/rss_fetcher/db.py` — new shared engine/session factory module
+- `src/rss_fetcher/scheduler.py` — replaced `_create_session_factory` with `get_session_factory()` from shared module
+- `src/rss_fetcher/mcp_server.py` — replaced local engine creation with `init_engine()` from shared module, handlers now use `get_session_factory()`
+- `src/rss_fetcher/main.py` — added `dispose_engine()` call in shutdown handlers
 
 ---
 
@@ -594,12 +588,12 @@ Add load testing to verify:
 ## Summary of Priority Actions
 
 ### Immediate (Before Production)
-1. ✅ Fix database connection pool management
-2. ✅ Add database connectivity verification on startup
-3. ✅ Remove hardcoded credentials from alembic.ini
-4. ✅ Add feed URL validation
-5. ✅ Implement retry logic for failed fetches
-6. ✅ Add authentication for MCP server
+1. ~~Fix database connection pool management~~ ✅ FIXED — shared engine via `src/rss_fetcher/db.py`
+2. Add database connectivity verification on startup
+3. Remove hardcoded credentials from alembic.ini
+4. Add feed URL validation
+5. Implement retry logic for failed fetches
+6. Add authentication for MCP server
 
 ### Short-term (Next Sprint)
 7. ✅ Optimize GUID checking for deduplication

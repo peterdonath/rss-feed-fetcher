@@ -11,19 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rss_fetcher.config import Settings
+from rss_fetcher.db import dispose_engine, get_session_factory
 from rss_fetcher.fetcher import fetch_items_for_feed
 from rss_fetcher.models import Feed
 from rss_fetcher.processor import save_items
 
 logger = logging.getLogger(__name__)
-
-
-def _create_session_factory(database_url: str) -> async_sessionmaker[AsyncSession]:
-    """Create an async session factory."""
-    from sqlalchemy.ext.asyncio import create_async_engine
-
-    engine = create_async_engine(database_url, pool_size=5, max_overflow=10)
-    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
 async def _fetch_all_feeds(session_factory: async_sessionmaker[AsyncSession]) -> None:
@@ -46,7 +39,7 @@ async def _fetch_all_feeds(session_factory: async_sessionmaker[AsyncSession]) ->
 def create_scheduler(settings: Settings) -> AsyncIOScheduler:
     """Create an APScheduler for periodic feed fetching."""
     scheduler = AsyncIOScheduler()
-    session_factory = _create_session_factory(settings.database_url)
+    session_factory = get_session_factory()
 
     scheduler.add_job(
         _fetch_all_feeds,
@@ -67,6 +60,7 @@ def run_with_signal_handlers(scheduler: AsyncIOScheduler) -> None:
     def _shutdown(signum: int, frame: object | None) -> None:
         logger.info("Received signal %d, shutting down...", signum)
         scheduler.shutdown(wait=False)
+        loop.run_until_complete(dispose_engine())
         loop.stop()
 
     for sig in (signal.SIGINT, signal.SIGTERM):

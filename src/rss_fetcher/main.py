@@ -9,6 +9,7 @@ import signal
 import click
 
 from rss_fetcher.config import get_settings
+from rss_fetcher.db import dispose_engine
 from rss_fetcher.mcp_server import init_session_factory, run_sse_server, run_stdio_server
 from rss_fetcher.scheduler import create_scheduler, run_with_signal_handlers
 
@@ -40,6 +41,8 @@ def run() -> None:
     def _shutdown(signum: int, frame: object | None) -> None:
         logger.info("Received signal %d, shutting down...", signum)
         scheduler.shutdown(wait=False)
+        # Dispose the shared database engine
+        loop.run_until_complete(dispose_engine())
         loop.stop()
 
     for sig in (signal.SIGINT, signal.SIGTERM):
